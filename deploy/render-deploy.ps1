@@ -94,15 +94,28 @@ if ($existing) {
     Write-Host "  已存在：$($existing.id)"
     $serviceId = $existing.id
 
-    # 3a) 更新环境变量（PUT 会整体替换；JWT 两项用 generateValue 会重新生成，故先保留原值）
-    Write-Host '→ 更新环境变量...'
-    $keepGenerate = @()
-    $oldVars = Invoke-Render GET "/services/$serviceId/env-vars"
-    foreach ($v in $oldVars) {
-        if ($v.envVar.key -in @('SKY_JWT_ADMIN_SECRET_KEY', 'SKY_JWT_USER_SECRET_KEY')) { $keepGenerate += $v.envVar.key }
+    # 3a) 更新环境变量
+    # 注意：PUT /env-vars 是「整体替换」语义——请求里没带的 key 会被删除。
+    # 因此必须先读出当前所有变量，把本次要更新的 key 覆盖进去，其余（尤其是
+    # generateValue 生成的 JWT 密钥）原样带回去，否则会把密钥清空。
+    Write-Host '→ 更新环境变量（保留未在本次更新范围内的项，例如 JWT 密钥）...'
+    $merged = [ordered]@{}
+    foreach ($v in (Invoke-Render GET "/services/$serviceId/env-vars")) {
+        if ($v.envVar -and $v.envVar.key) { $merged[$v.envVar.key] = $v.envVar.value }
     }
-    # 已存在服务上不能用 generateValue 保留旧值，改为只发送普通变量，不动 JWT 两项
-    $updateVars = $envVars | Where-Object { -not $_.ContainsKey('generateValue') }
+    foreach ($nv in $envVars) {
+        if ($nv.ContainsKey('generateValue')) {
+            # 已生成过的密钥不能被 generateValue 覆盖（会重新生成导致全部令牌失效），
+            # 只有原本不存在时才需要生成
+            if (-not $merged.Contains($nv.key)) {
+                $merged[$nv.key] = [System.Guid]::NewGuid().ToString('N') + [System.Guid]::NewGuid().ToString('N')
+            }
+        } else {
+            $merged[$nv.key] = $nv.value
+        }
+    }
+    $updateVars = @()
+    foreach ($k in $merged.Keys) { $updateVars += @{ key = $k; value = $merged[$k] } }
     Invoke-Render PUT "/services/$serviceId/env-vars" $updateVars | Out-Null
 } else {
     Write-Host '→ 创建 Web Service（docker，首次构建约 6~10 分钟）...'
