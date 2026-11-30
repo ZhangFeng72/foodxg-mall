@@ -77,7 +77,7 @@ public class OrderController {
     @ApiOperation("根据id获取订单详情")
     public Result<OrderVO> getOrderDetailById(@PathVariable Long id){
         log.info("根据id获取订单详情：{}", id);
-        OrderVO orderVO = orderService.getOrderDetailById(id);
+        OrderVO orderVO = orderService.getOrderDetailForUser(id);
         return Result.success(orderVO);
     }
 

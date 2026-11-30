@@ -51,11 +51,15 @@
                 is_default = #{isDefault},
             </if>
         </set>
-        <where>id = #{id}</where>
+        <where>id = #{id}
+            <if test="userId != null">
+                and user_id = #{userId}
+            </if>
+        </where>
     </update>
     <!--    删除地址-->
     <delete id="delete">
-        delete from address_book where id = #{id}
+        delete from address_book where id = #{id} and user_id = #{userId}
     </delete>
     <delete id="cancelAllDefault">
         UPDATE address_book

@@ -23,6 +23,7 @@ import springfox.documentation.service.ApiInfo;
 import springfox.documentation.spi.DocumentationType;
 import springfox.documentation.spring.web.plugins.Docket;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -129,12 +130,26 @@ public class WebMvcConfiguration extends WebMvcConfigurationSupport {
 
 
     /**
-     * 跨域配置，供本地前端与小程序开发者工具联调
+     * 跨域配置：默认允许任意来源（便于本地联调 / 小程序调试），
+     * 生产环境可通过 SKY_CORS_ALLOWED_ORIGINS 收敛为具体域名（逗号分隔）。
      */
+    @Value("${sky.cors.allowed-origins:*}")
+    private String corsAllowedOrigins;
+
     @Override
     protected void addCorsMappings(CorsRegistry registry) {
+        String[] origins = corsAllowedOrigins == null
+                ? new String[]{"*"}
+                : Arrays.stream(corsAllowedOrigins.split(","))
+                        .map(String::trim)
+                        .filter(origin -> !origin.isEmpty())
+                        .toArray(String[]::new);
+        if (origins.length == 0) {
+            origins = new String[]{"*"};
+        }
+        log.info("跨域允许来源：{}", String.join(",", origins));
         registry.addMapping("/**")
-                .allowedOriginPatterns("*")
+                .allowedOriginPatterns(origins)
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
                 .allowCredentials(true)

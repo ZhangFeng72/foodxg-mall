@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 @RestController("userSetmealController")
-@RequestMapping("user/setmeal")
+@RequestMapping("/user/setmeal")
 @Api("用户端套餐接口")
 @Slf4j
 public class SetmealController {

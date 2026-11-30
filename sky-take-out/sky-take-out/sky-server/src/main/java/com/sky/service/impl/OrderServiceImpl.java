@@ -23,6 +23,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -62,6 +64,10 @@ public class OrderServiceImpl implements OrderService {
         }
         //1.2查询购物车数据，如果为空则抛出业务异常
         Long userId = BaseContext.getCurrentId();
+        if (!Objects.equals(addressBook.getUserId(), userId)) {
+            // 只能使用自己的收货地址下单，避免顺带读取他人手机号与地址
+            throw new AddressBookBusinessException(MessageConstant.ADDRESS_BOOK_IS_NULL);
+        }
         ShoppingCart shoppingCart = new ShoppingCart();
         shoppingCart.setUserId(userId);
         List<ShoppingCart> shoppingCartList = shoppingCartMapper.list(shoppingCart);
@@ -71,6 +77,8 @@ public class OrderServiceImpl implements OrderService {
         //2.向订单表插入数据
         Orders orders = new Orders();
         BeanUtils.copyProperties(ordersSubmitDTO, orders);
+        // 金额以服务端购物车为准，忽略前端传入的 amount（防止改价）
+        orders.setAmount(calculateAmount(shoppingCartList, ordersSubmitDTO.getPackAmount()));
         orders.setOrderTime(LocalDateTime.now());
         orders.setPayStatus(Orders.UN_PAID);
         orders.setStatus(Orders.PENDING_PAYMENT);
@@ -108,24 +116,17 @@ public class OrderServiceImpl implements OrderService {
      * @return
      */
     public OrderPaymentVO payment(OrdersPaymentDTO ordersPaymentDTO) throws Exception {
-//        // 当前登录用户id
-//        Long userId = BaseContext.getCurrentId();
-//        User user = userMapper.getById(userId);
-//
-//        //调用微信支付接口，生成预支付交易单
-//        JSONObject jsonObject = weChatPayUtil.pay(
-//                ordersPaymentDTO.getOrderNumber(), //商户订单号
-//                new BigDecimal(0.01), //支付金额，单位 元
-//                "苍穹外卖订单", //商品描述
-//                user.getOpenid() //微信用户的openid
-//        );
-//
-//        if (jsonObject.getString("code") != null && jsonObject.getString("code").equals("ORDERPAID")) {
-//            throw new OrderBusinessException("该订单已支付");
-//        }
-//
-//        OrderPaymentVO vo = jsonObject.toJavaObject(OrderPaymentVO.class);
-//        vo.setPackageStr(jsonObject.getString("package"));
+        // 校验：订单必须存在、属于当前用户、处于待付款状态且未支付
+        Orders ordersDB = orderMapper.getByNumber(ordersPaymentDTO.getOrderNumber());
+        if (ordersDB == null || !Objects.equals(ordersDB.getUserId(), BaseContext.getCurrentId())) {
+            throw new OrderBusinessException(MessageConstant.ORDER_NOT_FOUND);
+        }
+        if (Objects.equals(ordersDB.getPayStatus(), Orders.PAID)) {
+            throw new OrderBusinessException("该订单已支付");
+        }
+        if (!Objects.equals(ordersDB.getStatus(), Orders.PENDING_PAYMENT)) {
+            throw new OrderBusinessException(MessageConstant.ORDER_STATUS_ERROR);
+        }
         //没有商户号，无法调用微信支付接口，对上述代码做出如下更改：
         // 直接模拟支付成功，更新订单状态
         paySuccess(ordersPaymentDTO.getOrderNumber());
@@ -147,6 +148,13 @@ public class OrderServiceImpl implements OrderService {
 
         // 根据订单号查询订单
         Orders ordersDB = orderMapper.getByNumber(outTradeNo);
+        if (ordersDB == null) {
+            throw new OrderBusinessException(MessageConstant.ORDER_NOT_FOUND);
+        }
+        // 幂等：已支付的订单不重复处理
+        if (Objects.equals(ordersDB.getPayStatus(), Orders.PAID)) {
+            return;
+        }
 
         // 根据订单id更新订单的状态、支付方式、支付状态、结账时间
         Orders orders = Orders.builder()
@@ -202,7 +210,7 @@ public class OrderServiceImpl implements OrderService {
                 //将订单明细的查询结果封装进orderVO
                 //查询地址
                 AddressBook addressBook = addressMapper.getById(orders.getAddressBookId());
-                orderVO.setAddress(addressBook.getProvinceName() + addressBook.getCityName() + addressBook.getDistrictName() + "(" + addressBook.getDetail() + ")");
+                orderVO.setAddress(formatAddress(addressBook));
                 //查询订单详情中的菜品或套餐
                 list.add(orderVO);
             }
@@ -240,18 +248,68 @@ public class OrderServiceImpl implements OrderService {
      */
     @Override
     public OrderVO getOrderDetailById(Long id) {
-        //查询订单数据
+        //查询订单数据（管理端使用，不做归属校验）
         Orders orders = orderMapper.getById(id);
-        //创建一个OrderVO对象，用于封装订单以及订单明细数据
+        if (orders == null) {
+            throw new OrderBusinessException(MessageConstant.ORDER_NOT_FOUND);
+        }
+        return buildOrderVO(orders);
+    }
+
+    /**
+     * 用户端查询订单详情：只能查询自己的订单
+     */
+    @Override
+    public OrderVO getOrderDetailForUser(Long id) {
+        Orders orders = orderMapper.getById(id);
+        if (orders == null || !Objects.equals(orders.getUserId(), BaseContext.getCurrentId())) {
+            throw new OrderBusinessException(MessageConstant.ORDER_NOT_FOUND);
+        }
+        return buildOrderVO(orders);
+    }
+
+    /**
+     * 组装订单详情（订单明细 + 收货地址）
+     */
+    private OrderVO buildOrderVO(Orders orders) {
         OrderVO orderVO = new OrderVO();
         BeanUtils.copyProperties(orders, orderVO);
-        List<OrderDetail> orderDetailList = orderDetailMapper.getByOrderId(id);
-        orderVO.setOrderDetailList(orderDetailList);
-        //查询地址
+        orderVO.setOrderDetailList(orderDetailMapper.getByOrderId(orders.getId()));
+        //查询地址（地址可能已被用户删除，做空值兜底）
         AddressBook addressBook = addressMapper.getById(orders.getAddressBookId());
-        orderVO.setAddress(addressBook.getProvinceName() + addressBook.getCityName() + addressBook.getDistrictName() + "(" + addressBook.getDetail() + ")");
-        //返回数据
+        orderVO.setAddress(formatAddress(addressBook));
         return orderVO;
+    }
+
+    /**
+     * 拼接展示用地址字符串，地址缺失时返回空串而不是抛 NPE
+     */
+    private String formatAddress(AddressBook addressBook) {
+        if (addressBook == null) {
+            return "";
+        }
+        return nullSafe(addressBook.getProvinceName()) + nullSafe(addressBook.getCityName())
+                + nullSafe(addressBook.getDistrictName()) + "(" + nullSafe(addressBook.getDetail()) + ")";
+    }
+
+    private String nullSafe(String value) {
+        return value == null ? "" : value;
+    }
+
+    /**
+     * 服务端重新计算订单金额：购物车单价 × 数量 之和，再加上餐盒费
+     */
+    private BigDecimal calculateAmount(List<ShoppingCart> shoppingCartList, Integer packAmount) {
+        BigDecimal amount = BigDecimal.ZERO;
+        for (ShoppingCart cart : shoppingCartList) {
+            BigDecimal price = cart.getAmount() == null ? BigDecimal.ZERO : cart.getAmount();
+            int number = cart.getNumber() == null ? 0 : cart.getNumber();
+            amount = amount.add(price.multiply(BigDecimal.valueOf(number)));
+        }
+        if (packAmount != null && packAmount > 0) {
+            amount = amount.add(BigDecimal.valueOf(packAmount));
+        }
+        return amount.setScale(2, RoundingMode.HALF_UP);
     }
 
     /**
@@ -264,6 +322,12 @@ public class OrderServiceImpl implements OrderService {
     public void repetition(Long id) {
         // 1. 查询当前用户ID
         Long userId = BaseContext.getCurrentId();
+
+        // 1.1 只能对属于自己的订单"再来一单"
+        Orders source = orderMapper.getById(id);
+        if (source == null || !Objects.equals(source.getUserId(), userId)) {
+            throw new OrderBusinessException(MessageConstant.ORDER_NOT_FOUND);
+        }
 
         // 2. 查询订单详情
         List<OrderDetail> orderDetailList = orderDetailMapper.getByOrderId(id);
@@ -297,6 +361,15 @@ public class OrderServiceImpl implements OrderService {
     @Transactional
     @Override
     public void cancel(Long id, String cancelReason) {
+        // 用户端取消：只能取消自己的、尚未接单的订单
+        Orders orders = orderMapper.getById(id);
+        if (orders == null || !Objects.equals(orders.getUserId(), BaseContext.getCurrentId())) {
+            throw new OrderBusinessException(MessageConstant.ORDER_NOT_FOUND);
+        }
+        if (!Objects.equals(orders.getStatus(), Orders.PENDING_PAYMENT)
+                && !Objects.equals(orders.getStatus(), Orders.TO_BE_CONFIRMED)) {
+            throw new OrderBusinessException(MessageConstant.ORDER_STATUS_ERROR);
+        }
         Orders updateOrder = cancelOrder( id, cancelReason);
         orderMapper.update(updateOrder);
     }
@@ -494,8 +567,8 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public void reminder(Long id) {
         Orders order = orderMapper.getById(id);
-        // 判断订单是否存在
-        if (order == null) {
+        // 判断订单是否存在，且属于当前用户
+        if (order == null || !Objects.equals(order.getUserId(), BaseContext.getCurrentId())) {
             throw new OrderBusinessException(MessageConstant.ORDER_NOT_FOUND);
         }
         Map<String, Object> map = new HashMap<>();

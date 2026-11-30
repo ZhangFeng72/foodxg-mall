@@ -7,6 +7,7 @@ import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -31,15 +32,18 @@ public class CommonController {
      * @param file
      * @return
      */
-    @RequestMapping("/upload")
+    @PostMapping("/upload")
     @ApiOperation("文件上传")
     public Result upload(MultipartFile file){
-        log.info("文件上传：{}",file);
+        log.info("文件上传：{}", file == null ? null : file.getOriginalFilename());
 
         try {
             //对文件名进行处理
             //获取原始文件名
-            String originalFilename = file.getOriginalFilename();
+            String originalFilename = file == null ? null : file.getOriginalFilename();
+            if (originalFilename == null || !originalFilename.contains(".")) {
+                return Result.error("文件名不合法");
+            }
             //截取文件名后缀
             String suffix = originalFilename.substring(originalFilename.lastIndexOf("."));
             //生成随机文件名

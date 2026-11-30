@@ -18,7 +18,7 @@
       <aside class="rail">
         <div
           v-for="c in categories"
-          :key="c.key"
+          :key="c.kind + '-' + c.id"
           class="rail-item"
           :class="{ active: c.id === activeId }"
           @click="switchCategory(c)"

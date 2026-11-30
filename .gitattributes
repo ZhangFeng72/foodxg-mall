@@ -1,0 +1,16 @@
+# 统一换行符：容器里的启动脚本必须是 LF，否则 docker build 出来的镜像会
+# 报 `/app/entrypoint.sh: no such file or directory`（Windows 检出为 CRLF）
+* text=auto eol=lf
+
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.sql text eol=lf
+
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+*.png binary
+*.jpg binary
+*.jar binary

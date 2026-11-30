@@ -1,6 +1,7 @@
 package com.sky.controller.admin;
 
 import com.sky.dto.GoodsSalesDTO;
+import com.sky.exception.BaseException;
 import com.sky.result.Result;
 import com.sky.service.ReportService;
 import com.sky.vo.OrderReportVO;
@@ -38,11 +39,12 @@ public class ReportController {
      * @param end
      * @return
      */
-    @RequestMapping("/turnoverStatistics")
+    @GetMapping("/turnoverStatistics")
     @ApiOperation("营业额统计")
     public Result<TurnoverReportVO> turnoverStatistics(
             @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate begin,
             @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate end) {
+        validateRange(begin, end);
         log.info("营业额数据统计：{}到{}", begin, end);
         return Result.success(reportService.turnoverStatistics(begin, end));
     }
@@ -57,6 +59,7 @@ public class ReportController {
     public Result<UserReportVO> userStatistics(
             @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate begin,
             @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate end) {
+        validateRange(begin, end);
         log.info("用户统计：{}到{}", begin, end);
         return Result.success(reportService.userStatistics(begin, end));
     }
@@ -71,6 +74,7 @@ public class ReportController {
     public Result<OrderReportVO> ordersStatistics(
             @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate begin,
             @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate end) {
+        validateRange(begin, end);
         log.info("订单统计：{}到{}", begin, end);
         return Result.success(reportService.orderStatistics(begin, end));
     }
@@ -86,6 +90,7 @@ public class ReportController {
     public Result<SalesTop10ReportVO> getTop10(
             @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate begin,
             @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate end){
+        validateRange(begin, end);
         log.info("查询{},{}的销量排名", begin, end);
         return Result.success(reportService.getTop10(begin, end));
     }
@@ -99,5 +104,20 @@ public class ReportController {
     @ApiOperation("导出统计报表")
     public void export(HttpServletResponse response){
         reportService.expertData(response);
+    }
+
+    /**
+     * 统计区间校验：防止 begin &gt; end 造成死循环/内存溢出，同时限制最大跨度。
+     */
+    private void validateRange(LocalDate begin, LocalDate end) {
+        if (begin == null || end == null) {
+            throw new BaseException("统计开始日期和结束日期不能为空");
+        }
+        if (end.isBefore(begin)) {
+            throw new BaseException("统计结束日期不能早于开始日期");
+        }
+        if (java.time.temporal.ChronoUnit.DAYS.between(begin, end) > 366) {
+            throw new BaseException("统计区间不能超过 366 天");
+        }
     }
 }

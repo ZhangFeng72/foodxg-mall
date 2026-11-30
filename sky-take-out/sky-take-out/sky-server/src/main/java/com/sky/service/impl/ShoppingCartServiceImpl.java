@@ -114,13 +114,15 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
     public void deleteByIds(ShoppingCartDTO shoppingCartDTO) {
         //构造购物车对象
         ShoppingCart shoppingCart = ShoppingCart.builder()
+                .userId(BaseContext.getCurrentId())
                 .dishId(shoppingCartDTO.getDishId())
                 .setmealId(shoppingCartDTO.getSetmealId())
                 .dishFlavor(shoppingCartDTO.getDishFlavor())
                 .build();
         //检查购物车数据，若数量不为1，则数量减1
-        if (shoppingCartMapper.list(shoppingCart) != null && !shoppingCartMapper.list(shoppingCart).isEmpty()) {
-            ShoppingCart cart = shoppingCartMapper.list(shoppingCart).get(0);
+        List<ShoppingCart> carts = shoppingCartMapper.list(shoppingCart);
+        if (carts != null && !carts.isEmpty()) {
+            ShoppingCart cart = carts.get(0);
             if (cart.getNumber() > 1) {
                 cart.setNumber(cart.getNumber() - 1);
                 shoppingCartMapper.addDishNumById(cart);

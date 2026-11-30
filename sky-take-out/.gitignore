@@ -39,4 +39,10 @@ coverage/
 *.swo
 
 # 敏感信息配置文件
-sky-take-out/sky-server/src/main/resources/application-*.yml
+# 说明：application.yml / application-dev.yml / application-prod.yml 只包含环境变量占位与本地
+# 演示默认值，需要入库（否则云端构建拿不到配置）。真实口令请放在本地 application-local.yml
+# 或环境变量里，下面这条规则专门用来忽略这类文件。
+sky-take-out/sky-server/src/main/resources/application-local.yml
+**/application-local.yml
+**/application-secret.yml
+**/.env

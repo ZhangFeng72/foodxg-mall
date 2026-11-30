@@ -1,6 +1,8 @@
+const { BASE } = require('./config')
+
 App({
   globalData: {
-    BASE: 'http://127.0.0.1:8080'
+    BASE
   },
   onLaunch() {
     const t = wx.getStorageSync('user_token')

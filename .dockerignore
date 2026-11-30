@@ -1,0 +1,22 @@
+# 构建忽略清单：避免把本机依赖与旧产物塞进构建上下文（会让镜像构建变慢甚至覆盖新产物）
+**/node_modules
+**/.pnpm-store
+**/dist
+**/target
+.git
+.gitignore
+_setup
+.creative-design
+.idea
+.vscode
+*.log
+*.out
+*.err
+
+# 本地构建出来的静态产物（镜像里由前端构建阶段重新生成）
+webapp/admin
+webapp/h5
+
+# 与镜像无关的文档资源
+外卖菜品图-24张总览.png
+外卖平台信息管理系统-课程交付文档.html

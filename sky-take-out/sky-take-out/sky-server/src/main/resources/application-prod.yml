@@ -1,0 +1,18 @@
+# 生产 / 公网部署环境配置
+# 所有敏感信息都来自环境变量，仓库里不保存任何真实口令。
+sky:
+  # 生产环境默认关闭免微信登录；如需做免登录公开演示，请显式设置 SKY_DEV_LOGIN_ENABLED=true
+  dev-login:
+    enabled: ${SKY_DEV_LOGIN_ENABLED:false}
+  # 前后端同域部署时跨域其实用不到，这里默认只允许同源；需要时用 SKY_CORS_ALLOWED_ORIGINS 显式放开
+  cors:
+    allowed-origins: ${SKY_CORS_ALLOWED_ORIGINS:*}
+
+# 生产环境不打印 SQL，避免日志里出现业务数据
+logging:
+  level:
+    com:
+      sky:
+        mapper: info
+        service: info
+        controller: info

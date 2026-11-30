@@ -9,7 +9,7 @@
     </div>
 
     <div class="card">
-      <el-tabs v-model="type" @tab-change="load">
+      <el-tabs v-model="type" @tab-change="onTabChange">
         <el-tab-pane label="菜品分类" name="1" />
         <el-tab-pane label="套餐分类" name="2" />
       </el-tabs>
@@ -90,6 +90,12 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+/** 切换菜品/套餐标签页时要回到第一页，否则会请求另一类别的第 N 页导致空列表 */
+function onTabChange() {
+  page.value = 1
+  load()
 }
 
 function openCreate() {

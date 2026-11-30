@@ -8,9 +8,10 @@
 
 ## 一、跑起来（三步）
 
-1. 双击 `启动服务.ps1`（或在 PowerShell 里执行 `powershell -File E:\foodxg\启动服务.ps1`）
+1. 双击 `启动服务.cmd`（推荐，内部已绕开 Windows 默认禁止运行 .ps1 的限制）；
+   或在 PowerShell 里执行 `powershell -ExecutionPolicy Bypass -File E:\foodxg\启动服务.ps1`
 2. 浏览器打开 <http://127.0.0.1:8080/>
-3. 管理后台用 `admin / 123456` 登录
+3. 管理后台用 `admin / 123456` 登录（首次登录后请用右上角「修改密码」改掉）
 
 | 入口 | 地址 | 说明 |
 | --- | --- | --- |
@@ -19,7 +20,7 @@
 | 手机点餐（H5） | http://127.0.0.1:8080/h5/ | 免微信登录，自动 dev 登录 |
 | 接口文档 | http://127.0.0.1:8080/doc.html | knife4j，管理端 / 用户端两组 |
 
-停止：执行 `停止服务.ps1`。
+停止：执行 `停止服务.cmd`（或 `停止服务.ps1`）。
 
 ---
 
@@ -61,10 +62,17 @@
 ## 四、关键约定（改代码前必看）
 
 - **令牌头名不一样**：管理端是 `token`，用户端是 `authentication`。前端漏发会 401。
-- **本地免微信登录**：`POST /user/user/login` 的 `code` 以 `dev_` 开头时，后端直接按 `dev_` 之后的串造 openid，返回可用 token。H5 用 `dev_h5_local`，小程序用 `dev_wx_xxx`（每次随机，会建新用户）。
-- **下单必填字段**（`OrdersSubmitDTO`）：`addressBookId`、`amount`、`payMethod=1`、`remark`、`deliveryStatus=1`、`tablewareNumber`、`tablewareStatus`、`packAmount`、`estimatedDeliveryTime`。
+- **免微信登录是可控开关**：`sky.dev-login.enabled`（环境变量 `SKY_DEV_LOGIN_ENABLED`）。本地/演示默认开，
+  生产默认关。开启时 `POST /user/user/login` 的 `code` 以 `dev_` 开头即可登录，后端按 `dev_` 之后的串造 openid；
+  H5 与小程序各自生成**每浏览器/每设备唯一**的 `dev_` 后缀并持久化，不会像以前那样所有人共用同一个账号。
+- **下单必填字段**（`OrdersSubmitDTO`）：`addressBookId`、`payMethod=1`、`remark`、`deliveryStatus=1`、`tablewareNumber`、`tablewareStatus`、`packAmount`、`estimatedDeliveryTime`。
   `estimatedDeliveryTime` 是 `LocalDateTime`，格式必须是 **`yyyy-MM-dd HH:mm:ss`（用空格，不能用 T）**，否则 400 JSON 解析失败。
-- 后端为了让本地前后端分离能跑，改过 4 个 Java 文件：两个 JWT 拦截器放行 `OPTIONS`、`WebMvcConfiguration` 加 CORS + 静态资源映射 + 首页 forward + `InternalResourceViewResolver`、`UserServiceImpl.getOpenid` 加 dev 分支。
+  `amount` 现在**由服务端按购物车重新计算**，前端传什么都不影响实付金额。
+- **配置全部走环境变量**：`SKY_DATASOURCE_*`、`SKY_REDIS_*`、`SKY_JWT_*`、`SKY_WEB_ROOT`、`SKY_DEV_LOGIN_ENABLED`、
+  `SKY_CORS_ALLOWED_ORIGINS`、`SKY_ALIOSS_*`、`SKY_WECHAT_*`，详见 `application.yml`；都有本地默认值，缺省也能启动。
+- **健康检查**：`GET /healthz`，会真实执行 `SELECT 1` 并 ping Redis，部署平台用它判断是否就绪。
+- 后端为了让本地前后端分离能跑，改过若干文件：两个 JWT 拦截器（只放行 CORS 预检）、`WebMvcConfiguration`（CORS 可配置 + 静态资源映射 +
+  首页 forward + 视图解析器）、`UserServiceImpl.getOpenid`（可控 dev 分支）、`GlobalExceptionHandler`（统一异常出口）等，完整清单见第八节。
 
 ---
 
@@ -99,7 +107,54 @@
 
 ---
 
-## 八、来源与致谢
+## 八、2026-11-30 修复与增强
+
+对项目做了一轮系统排查（后端、前端、部署三条线），修掉的问题与效果如下。所有修复都已在本地跑通验证。
+
+### 8.1 安全（影响公网部署，最关键的一批）
+
+| 问题 | 影响 | 修复 |
+|---|---|---|
+| JWT 密钥是公开常量 `itcast` / `itheima` | 任何人都能伪造管理端令牌，等于后台裸奔 | 改为环境变量注入；未配置时启动随机生成并告警；`render.yaml` 用 `generateValue` 持久化 |
+| 管理端密码无盐 MD5，且没有改密入口 | 库被拖走即可反查；文档写着"必须改密码"却改不了 | 换成 PBKDF2-HMAC-SHA256（随机盐 + 12 万次迭代），登录成功自动把旧 MD5 升级；新增 `PUT /admin/employee/editPassword` 与后台「修改密码」入口 |
+| 员工详情/列表接口返回密码摘要 | 前端接口可拿到全部账号的 MD5 | 服务层统一置空，不再外泄 |
+| 登录接口无失败次数限制 | 可被暴力破解 | 同一账号 10 分钟内失败 5 次锁定 |
+| `OPTIONS` 请求绕过鉴权 | 不带令牌的 `OPTIONS /user/shoppingCart/list` 能读到**所有用户**的购物车；报表、上传同理 | 只放行真正的 CORS 预检（`CorsUtils.isPreFlightRequest`），并给原本无方法限定的接口补上明确的 HTTP 方法 |
+| 地址簿、订单、购物车越权（IDOR） | 换一个 id 就能读/改/删别人的地址；查看、取消、再来一单别人的订单；`/user/shoppingCart/sub` 会改到别人的购物车行 | 全部按当前登录用户过滤，越权一律返回"订单/地址不存在" |
+| 下单金额由前端决定 | 把 `amount` 改成 0.01 就能 1 分钱下单 | 服务端按购物车重新计算，忽略前端 `amount` |
+| 支付接口不校验归属与状态 | 拿到订单号就能把别人的单标记为已支付 | 校验订单归属、待付款状态，并做幂等处理 |
+| 免微信登录分支无条件开放 | 任意 `dev_xxx` 都能登录，且 H5 写死 `dev_h5_local` 导致**所有访客共用一个账号**（共享购物车、能看到彼此历史订单） | 改为 `sky.dev-login.enabled` 开关（生产默认关）；H5/小程序各自生成每浏览器/每设备唯一且持久化的 `dev_` 身份 |
+| 统计区间无校验 | `begin > end` 会让日期循环无限增长，直接把实例打挂 | 校验开始/结束顺序与最大跨度（366 天） |
+| 报错的接口把堆栈/类名返回给前端 | 泄露实现细节 | 全局异常处理器补齐参数、JSON、上传超限、兜底等分支，对外只返回统一提示 |
+| 令牌、登录密码明文写日志 | 日志泄露凭证 | 令牌改为 debug 级且不打印内容；登录只记用户名 |
+
+### 8.2 正确性与稳定性
+
+- **购物车缓存/套餐缓存永不过期**：直接改库后接口一直返回旧列表（实测套餐补数据后仍为空）。已给 Redis 缓存设置 30 分钟 TTL。
+- **编辑菜品会清空口味**：前端保存时固定传 `flavors: []`，后端先删后插导致口味全丢。前端改为回填并保留原有口味，后端也只在显式传值时才覆盖。
+- **分类页切标签不重置页码**：从"菜品"第 3 页切到"套餐"会请求空页。已切页归零。
+- **H5 购物车"去结算"点了没反应**：`checked.size` 用在了 ref 上（永远是 `undefined`），且勾选框与后端"整车结算"语义不一致。已移除无效勾选，合计按全车计算。
+- **日期时间被截断到分钟**：`JacksonObjectMapper` 里 `yyyy-MM-dd HH:mm:ss` 被改成了 `HH:mm`，订单时间丢秒。已还原。
+- **WebSocket 会话用 `HashMap`**：并发连接时会 `ConcurrentModificationException`，来单提醒会丢。换成 `ConcurrentHashMap` 并清理失效会话。
+- **若干空指针**：地址被删后的订单详情、删除不存在的菜品、不存在的套餐启停、上传文件名为空等，均已加判空并返回业务提示。
+- **订单号并发重复**：`user.openid` 补了唯一索引，并发首次登录改为读取已存在记录。
+
+### 8.3 部署
+
+- `Dockerfile` 里 Maven 指向不存在的 POM（云端构建必失败）、`application-dev.yml` 被 gitignore 导致容器起不来、健康检查只看静态文件——三个阻断项全部修复。
+- 配置全部入库并支持环境变量注入；新增 `application-prod.yml`；新增 `.dockerignore`、`.gitattributes`（避免 `.sh` 在 Windows 检出成 CRLF）。
+- 容器改为非 root 运行，内嵌 Redis 限制 `maxmemory 64mb`，JVM 参数按 512MB 实例调整。
+- 种子数据补齐 4 个套餐 + 13 条套餐菜品关系；SQL 字符集归一化以兼容 TiDB。
+- 新增 `启动服务.cmd` / `停止服务.cmd`：Windows 默认禁止运行 `.ps1`，原来双击脚本会报"禁止运行脚本"。
+- 部署步骤见 [`部署上线说明.md`](部署上线说明.md)。
+
+### 8.4 已验证内容
+
+本地（MySQL 3307 + Redis 6379 + jar 8080）实测通过：管理端登录与旧密码自动升级、改密后旧密码失效、连续错误密码触发锁定、
+OPTIONS 越权读取返回 401、跨用户地址/订单隔离、篡改金额下单按真实金额成交、重复支付拦截、套餐列表返回 4 条、
+健康检查 `{"status":"ok","db":"up","redis":"up"}`、管理端/H5/门户/接口文档四个入口均 200。
+
+## 九、来源与致谢
 
 本仓库是「课程作业 / 个人学习」性质的项目，由两部分构成：
 
@@ -118,7 +173,7 @@
 
 ---
 
-## 九、授权与使用范围
+## 十、授权与使用范围
 
 - **后端 `sky-take-out/`**：遵循原课程 / 原作者的权利要求，**仅限学习、教学演示与研究用途**，请勿用于商业经营。如需商用，请自行取得原作者授权或替换为自研后端。
 - **本项目新增的前端与脚本**：可自由用于学习、毕设与二次开发；转载或再发布时请保留本节「来源与致谢」。

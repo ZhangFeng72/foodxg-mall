@@ -1,33 +1,38 @@
 package com.sky.websocket;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+
 import javax.websocket.OnClose;
 import javax.websocket.OnMessage;
 import javax.websocket.OnOpen;
 import javax.websocket.Session;
 import javax.websocket.server.PathParam;
 import javax.websocket.server.ServerEndpoint;
-import java.util.Collection;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * WebSocket服务
+ * <p>
+ * 用于管理端接收"来单提醒 / 客户催单"消息。会话容器必须是线程安全的，
+ * 否则并发连接/断开时遍历会抛 ConcurrentModificationException 把提醒吞掉。
  */
 @Component
 @ServerEndpoint("/ws/{sid}")
+@Slf4j
 public class WebSocketServer {
 
     //存放会话对象
-    private static Map<String, Session> sessionMap = new HashMap();
+    private static final Map<String, Session> SESSION_MAP = new ConcurrentHashMap<>();
 
     /**
      * 连接建立成功调用的方法
      */
     @OnOpen
     public void onOpen(Session session, @PathParam("sid") String sid) {
-        System.out.println("客户端：" + sid + "建立连接");
-        sessionMap.put(sid, session);
+        log.info("WebSocket 客户端建立连接：{}", sid);
+        SESSION_MAP.put(sid, session);
     }
 
     /**
@@ -37,7 +42,7 @@ public class WebSocketServer {
      */
     @OnMessage
     public void onMessage(String message, @PathParam("sid") String sid) {
-        System.out.println("收到来自客户端：" + sid + "的信息:" + message);
+        log.debug("收到 WebSocket 客户端 {} 的消息：{}", sid, message);
     }
 
     /**
@@ -47,8 +52,8 @@ public class WebSocketServer {
      */
     @OnClose
     public void onClose(@PathParam("sid") String sid) {
-        System.out.println("连接断开:" + sid);
-        sessionMap.remove(sid);
+        log.info("WebSocket 连接断开：{}", sid);
+        SESSION_MAP.remove(sid);
     }
 
     /**
@@ -57,13 +62,18 @@ public class WebSocketServer {
      * @param message
      */
     public void sendToAllClient(String message) {
-        Collection<Session> sessions = sessionMap.values();
-        for (Session session : sessions) {
+        for (Map.Entry<String, Session> entry : SESSION_MAP.entrySet()) {
+            Session session = entry.getValue();
+            if (session == null || !session.isOpen()) {
+                SESSION_MAP.remove(entry.getKey());
+                continue;
+            }
             try {
                 //服务器向客户端发送消息
                 session.getBasicRemote().sendText(message);
             } catch (Exception e) {
-                e.printStackTrace();
+                log.warn("向 WebSocket 客户端 {} 推送消息失败：{}", entry.getKey(), e.getMessage());
+                SESSION_MAP.remove(entry.getKey());
             }
         }
     }

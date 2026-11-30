@@ -5,10 +5,30 @@ services:
     plan: free
     region: singapore
     dockerfilePath: ./Dockerfile
-    healthCheckPath: /docs/probe.txt
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: true
     envVars:
+      # 生产 profile：不打印 SQL、免登录默认关闭（下面一行显式打开用于公开演示）
       - key: SPRING_PROFILES_ACTIVE
-        value: dev
+        value: prod
+      - key: SKY_WEB_ROOT
+        value: /app/web/
+      - key: TZ
+        value: Asia/Shanghai
+      # 公开演示需要免微信登录，否则没有 AppID 的访客无法进入点餐端。
+      # 正式对外运营时必须改成 false，并接入真实微信登录。
+      - key: SKY_DEV_LOGIN_ENABLED
+        value: "true"
+      # 前后端同域部署用不到跨域；如需另开域名访问可改成具体来源（逗号分隔）
+      - key: SKY_CORS_ALLOWED_ORIGINS
+        value: "*"
+      # JWT 签名密钥由 Render 生成一次并持久保存，避免使用公开默认密钥
+      - key: SKY_JWT_ADMIN_SECRET_KEY
+        generateValue: true
+      - key: SKY_JWT_USER_SECRET_KEY
+        generateValue: true
+      # ---- 数据库（部署时在控制台填写，不入库）----
       - key: SKY_DATASOURCE_URL
         sync: false
       - key: SKY_DATASOURCE_USERNAME

@@ -3,6 +3,7 @@ package com.sky.mapper;
 import com.sky.entity.AddressBook;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
@@ -25,12 +26,21 @@ public interface AddressMapper {
     List<AddressBook> list(Long userId);
 
     /**
-     * 根据id查询地址
+     * 根据id查询地址（内部使用，不做归属校验）
      * @param id
      * @return
      */
     @Select("select * from address_book where id = #{id}")
     AddressBook getById(Long id);
+
+    /**
+     * 根据id + 用户id查询地址（用户端使用，防止越权读取他人地址）
+     * @param id 地址id
+     * @param userId 当前登录用户id
+     * @return
+     */
+    @Select("select * from address_book where id = #{id} and user_id = #{userId}")
+    AddressBook getByIdAndUserId(@Param("id") Long id, @Param("userId") Long userId);
 
     /**
      * 根据id修改地址
@@ -39,10 +49,11 @@ public interface AddressMapper {
     void updateById(AddressBook addressBook);
 
     /**
-     * 根据id删除地址
+     * 根据id + 用户id删除地址
      * @param id
+     * @param userId
      */
-    void delete(Long id);
+    void delete(@Param("id") Long id, @Param("userId") Long userId);
 
     /**
      * 根据用户id取消默认地址

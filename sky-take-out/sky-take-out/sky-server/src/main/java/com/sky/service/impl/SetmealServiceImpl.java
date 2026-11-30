@@ -127,8 +127,11 @@ public class SetmealServiceImpl implements SetmealService {
     public void startOrStop(Integer status, Long id) {
         // 查询当前套餐信息
         Setmeal setmeal = setmealMapper.getById(id);
+        if (setmeal == null) {
+            throw new SetmealEnableFailedException("套餐不存在");
+        }
         // 如果是起售操作（status=1）且套餐当前是停售状态
-        if (status == StatusConstant.ENABLE && setmeal.getStatus() == StatusConstant.DISABLE) {
+        if (Objects.equals(status, StatusConstant.ENABLE) && Objects.equals(setmeal.getStatus(), StatusConstant.DISABLE)) {
             // 获取套餐关联的所有菜品
             List<SetmealDish> setmealDishes = setmealDishMapper.getBySetmealId(id);
             // 检查菜品状态

@@ -40,7 +40,7 @@ public class ShoppingCartController {
      *
      * @return
      */
-    @RequestMapping("/list")
+    @GetMapping("/list")
     @ApiOperation("查看购物车")
     public Result<List<ShoppingCart>> list() {
         List<ShoppingCart> list = shoppingCartService.showShoppingCart();

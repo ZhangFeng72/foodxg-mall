@@ -34,7 +34,7 @@
             登录
           </el-button>
         </el-form>
-        <p class="demo">演示账号 <b>admin</b> / <b>123456</b></p>
+        <p class="demo">课程演示环境，默认账号见 README（首次上线请立即修改密码）</p>
       </div>
     </div>
   </div>
@@ -49,7 +49,7 @@ import http from '../api/http'
 
 const router = useRouter()
 const loading = ref(false)
-const form = reactive({ username: 'admin', password: '123456' })
+const form = reactive({ username: '', password: '' })
 
 async function submit() {
   if (!form.username || !form.password) return ElMessage.warning('请输入用户名和密码')

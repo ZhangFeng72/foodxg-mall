@@ -111,7 +111,7 @@ const total = ref(0)
 const categories = ref([])
 const dialogVisible = ref(false)
 const query = reactive({ page: 1, pageSize: 10, name: '', categoryId: '', status: '' })
-const form = reactive({ id: null, name: '', categoryId: null, price: 0, image: '', description: '', status: 1 })
+const form = reactive({ id: null, name: '', categoryId: null, price: 0, image: '', description: '', status: 1, flavors: [] })
 
 async function loadCategories() {
   categories.value = await http.get('/admin/category/list', { params: { type: 1 } })
@@ -134,7 +134,7 @@ function search() { query.page = 1; load() }
 function reset() { Object.assign(query, { page: 1, name: '', categoryId: '', status: '' }); load() }
 
 function openCreate() {
-  Object.assign(form, { id: null, name: '', categoryId: categories.value[0]?.id ?? null, price: 0, image: '', description: '', status: 1 })
+  Object.assign(form, { id: null, name: '', categoryId: categories.value[0]?.id ?? null, price: 0, image: '', description: '', status: 1, flavors: [] })
   dialogVisible.value = true
 }
 
@@ -142,7 +142,9 @@ async function openEdit(row) {
   const data = await http.get(`/admin/dish/${row.id}`)
   Object.assign(form, {
     id: data.id, name: data.name, categoryId: data.categoryId, price: Number(data.price || 0),
-    image: data.image || '', description: data.description || '', status: data.status
+    image: data.image || '', description: data.description || '', status: data.status,
+    // 保留原口味：编辑基本信息时不能把口味清空
+    flavors: (data.flavors || []).map((f) => ({ name: f.name, value: f.value }))
   })
   dialogVisible.value = true
 }
@@ -153,7 +155,7 @@ async function save() {
   saving.value = true
   const payload = {
     id: form.id, name: form.name, categoryId: form.categoryId, price: form.price,
-    image: form.image, description: form.description, status: form.status, flavors: []
+    image: form.image, description: form.description, status: form.status, flavors: form.flavors
   }
   try {
     if (form.id) await http.put('/admin/dish', payload)

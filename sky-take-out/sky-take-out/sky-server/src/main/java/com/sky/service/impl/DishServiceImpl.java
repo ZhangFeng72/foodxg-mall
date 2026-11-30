@@ -83,6 +83,9 @@ public class DishServiceImpl implements DishService {
         //判断当前菜品是否在启用中
         for (Long id : ids){
             Dish dish = dishMapper.getById(id);
+            if (dish == null) {
+                throw new DeletionNotAllowedException("菜品不存在");
+            }
             if (Objects.equals(dish.getStatus(), StatusConstant.ENABLE)){
                 throw new DeletionNotAllowedException(MessageConstant.DISH_ON_SALE);
             }
@@ -132,13 +135,16 @@ public class DishServiceImpl implements DishService {
         Dish dish = new Dish();
         BeanUtils.copyProperties(dishDTO,dish);
         dishMapper.update(dish);
-        //删除菜品口味数据
-        dishFlavorMapper.deleteByDishId(dishDTO.getId());
-        //重新插入新的菜品口味数据
+        // 只有前端明确传了口味列表才覆盖，否则保留原口味（避免编辑基本信息时把口味清空）
         List<DishFlavor> flavors = dishDTO.getFlavors();
-        if (flavors != null && !flavors.isEmpty()){
-            flavors.forEach(dishFlavor -> dishFlavor.setDishId(dishDTO.getId()));
-            dishFlavorMapper.insertBatchFlavors(flavors);
+        if (flavors != null){
+            //删除菜品口味数据
+            dishFlavorMapper.deleteByDishId(dishDTO.getId());
+            //重新插入新的菜品口味数据
+            if (!flavors.isEmpty()) {
+                flavors.forEach(dishFlavor -> dishFlavor.setDishId(dishDTO.getId()));
+                dishFlavorMapper.insertBatchFlavors(flavors);
+            }
         }
     }
 

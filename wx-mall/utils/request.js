@@ -1,8 +1,24 @@
-const BASE = 'http://127.0.0.1:8080'
+const { BASE } = require('./config')
+
 let loginTask = null
 
 function token() {
   return wx.getStorageSync('user_token') || ''
+}
+
+/**
+ * 每台设备一个稳定的开发身份。
+ * 之前每次登录都随机生成 code，令牌丢失就会多建一个用户；现在持久化复用。
+ * 生产环境请改用 wx.login() 拿真实 code 换取 openid。
+ */
+function devCode() {
+  const KEY = 'dev_login_code'
+  let code = wx.getStorageSync(KEY)
+  if (!code) {
+    code = 'dev_wx_' + Math.random().toString(36).slice(2, 10)
+    wx.setStorageSync(KEY, code)
+  }
+  return code
 }
 
 // 本地开发免微信登录：后端 dev 分支识别 dev_ 前缀的 code
@@ -14,7 +30,7 @@ function ensureLogin() {
       url: BASE + '/user/user/login',
       method: 'POST',
       header: { 'Content-Type': 'application/json' },
-      data: { code: 'dev_wx_' + Math.random().toString(36).slice(2, 10) },
+      data: { code: devCode() },
       success(res) {
         const body = res.data || {}
         if (body.code === 1 && body.data && body.data.token) {

@@ -8,6 +8,7 @@ import io.jsonwebtoken.Claims;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.web.cors.CorsUtils;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -34,7 +35,8 @@ public class JwtTokenUserInterceptor implements HandlerInterceptor {
      * @throws Exception
      */
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        if ("OPTIONS".equals(request.getMethod())) {
+        // 只放行 CORS 预检请求；普通 OPTIONS 请求仍需要令牌，避免绕过鉴权读取数据
+        if (CorsUtils.isPreFlightRequest(request)) {
             return true;
         }
         //判断当前拦截到的是Controller的方法还是其他资源
@@ -46,20 +48,28 @@ public class JwtTokenUserInterceptor implements HandlerInterceptor {
         //1、从请求头中获取令牌
         String token = request.getHeader(jwtProperties.getUserTokenName());
 
-        //2、校验令牌
+        //2、校验令牌（令牌本身属于凭证，不写入日志）
         try {
-            log.info("jwt校验:{}", token);
             Claims claims = JwtUtil.parseJWT(jwtProperties.getUserSecretKey(), token);
-            //获取员工id
+            //获取用户id
             Long userId = Long.valueOf(claims.get(JwtClaimsConstant.USER_ID).toString());
-            log.info("当前用户id：{}", userId);
+            log.debug("用户端令牌校验通过，用户id：{}", userId);
             BaseContext.setCurrentId(userId);//设置当前登录用户ID
             //3、通过，放行
             return true;
         } catch (Exception ex) {
             //4、不通过，响应401状态码
+            log.debug("用户端令牌校验失败：{}", ex.getMessage());
             response.setStatus(401);
             return false;
         }
+    }
+
+    /**
+     * 请求结束后清理线程变量，避免线程池复用导致身份串用
+     */
+    @Override
+    public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
+        BaseContext.removeCurrentId();
     }
 }

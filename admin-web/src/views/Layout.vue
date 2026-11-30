@@ -41,7 +41,8 @@
             </span>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item command="logout">退出登录</el-dropdown-item>
+                <el-dropdown-item command="password">修改密码</el-dropdown-item>
+                <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
@@ -54,11 +55,29 @@
         </router-view>
       </el-main>
     </el-container>
+
+    <el-dialog v-model="pwdVisible" title="修改登录密码" width="420px">
+      <el-form label-width="88px">
+        <el-form-item label="原密码">
+          <el-input v-model="pwd.oldPassword" type="password" show-password placeholder="请输入当前密码" />
+        </el-form-item>
+        <el-form-item label="新密码">
+          <el-input v-model="pwd.newPassword" type="password" show-password placeholder="至少 6 位" />
+        </el-form-item>
+        <el-form-item label="确认新密码">
+          <el-input v-model="pwd.confirm" type="password" show-password placeholder="再输入一次新密码" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="pwdVisible = false">取消</el-button>
+        <el-button type="primary" :loading="pwdSaving" @click="submitPassword">保存</el-button>
+      </template>
+    </el-dialog>
   </el-container>
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import http from '../api/http'
@@ -67,6 +86,10 @@ const route = useRoute()
 const router = useRouter()
 const name = ref(localStorage.getItem('admin_name') || '管理员')
 const shopOpen = ref(true)
+
+const pwdVisible = ref(false)
+const pwdSaving = ref(false)
+const pwd = reactive({ oldPassword: '', newPassword: '', confirm: '' })
 
 const menus = [
   { path: '/dashboard', label: '工作台', icon: 'DataBoard' },
@@ -88,12 +111,37 @@ async function loadShop() {
 }
 
 async function onCommand(cmd) {
+  if (cmd === 'password') {
+    Object.assign(pwd, { oldPassword: '', newPassword: '', confirm: '' })
+    pwdVisible.value = true
+    return
+  }
   if (cmd === 'logout') {
     try { await http.post('/admin/employee/logout') } catch (e) { /* ignore */ }
     localStorage.removeItem('admin_token')
     localStorage.removeItem('admin_name')
     ElMessage.success('已退出')
     router.push('/login')
+  }
+}
+
+async function submitPassword() {
+  if (!pwd.oldPassword || !pwd.newPassword) return ElMessage.warning('请填写原密码和新密码')
+  if (pwd.newPassword.length < 6) return ElMessage.warning('新密码至少 6 位')
+  if (pwd.newPassword !== pwd.confirm) return ElMessage.warning('两次输入的新密码不一致')
+  pwdSaving.value = true
+  try {
+    await http.put('/admin/employee/editPassword', {
+      empId: 0, // 后端只改当前登录账号的密码，这里传值会被忽略
+      oldPassword: pwd.oldPassword,
+      newPassword: pwd.newPassword
+    })
+    ElMessage.success('密码已修改，请重新登录')
+    pwdVisible.value = false
+    localStorage.removeItem('admin_token')
+    router.push('/login')
+  } finally {
+    pwdSaving.value = false
   }
 }
 

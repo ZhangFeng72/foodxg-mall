@@ -44,6 +44,13 @@ public interface OrderService {
     OrderVO getOrderDetailById(Long id);
 
     /**
+     * 用户端根据id获取订单详情（仅限本人订单）
+     * @param id 订单id
+     * @return 订单详情
+     */
+    OrderVO getOrderDetailForUser(Long id);
+
+    /**
      * 再来一单
      * @param id
      * @return

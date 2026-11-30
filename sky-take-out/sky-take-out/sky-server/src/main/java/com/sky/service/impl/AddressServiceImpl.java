@@ -44,14 +44,14 @@ public class AddressServiceImpl implements AddressService {
     }
 
     /**
-     * 根据id查询地址
+     * 根据id查询地址（仅限本人地址）
      *
      * @param id
      * @return
      */
     @Override
     public AddressBook getById(Long id) {
-        return addressMapper.getById(id);
+        return addressMapper.getByIdAndUserId(id, BaseContext.getCurrentId());
     }
 
     /**
@@ -61,6 +61,8 @@ public class AddressServiceImpl implements AddressService {
      */
     @Override
     public void updateById(AddressBook addressBook) {
+        // 带上当前用户id，避免改到别人的地址
+        addressBook.setUserId(BaseContext.getCurrentId());
         addressMapper.updateById(addressBook);
     }
 
@@ -71,7 +73,7 @@ public class AddressServiceImpl implements AddressService {
      */
     @Override
     public void delete(Long id) {
-        addressMapper.delete(id);
+        addressMapper.delete(id, BaseContext.getCurrentId());
     }
 
     /**
@@ -89,6 +91,7 @@ public class AddressServiceImpl implements AddressService {
         addressMapper.cancelAllDefault(userId);
 
         // 3. 设置当前地址为默认地址
+        addressBook.setUserId(userId);
         addressBook.setIsDefault(1);
         addressMapper.updateById(addressBook);
     }
