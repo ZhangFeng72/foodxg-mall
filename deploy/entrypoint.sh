@@ -28,4 +28,7 @@ while [ "$i" -lt 15 ]; do
 done
 
 echo "启动后端，监听端口 ${PORT:-8080}"
-exec java $JAVA_OPTS -jar /app/app.jar
+# 注意：脚本开了 set -u，未定义的变量会直接中止容器启动，
+# 所以 JAVA_OPTS 必须用 ${JAVA_OPTS:-} 兜底（不设也是合法情况）。
+# shellcheck disable=SC2086
+exec java ${JAVA_OPTS:-} -jar /app/app.jar
