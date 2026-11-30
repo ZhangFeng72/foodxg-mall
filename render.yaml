@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: foodxg-mall
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /docs/probe.txt
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: dev
+      - key: SKY_DATASOURCE_URL
+        sync: false
+      - key: SKY_DATASOURCE_USERNAME
+        sync: false
+      - key: SKY_DATASOURCE_PASSWORD
+        sync: false

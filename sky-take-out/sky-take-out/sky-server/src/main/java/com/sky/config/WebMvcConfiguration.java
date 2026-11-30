@@ -5,6 +5,7 @@ import com.sky.interceptor.JwtTokenUserInterceptor;
 import com.sky.json.JacksonObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.converter.HttpMessageConverter;
@@ -35,6 +36,23 @@ public class WebMvcConfiguration extends WebMvcConfigurationSupport {
     private JwtTokenAdminInterceptor jwtTokenAdminInterceptor;
     @Autowired
     private JwtTokenUserInterceptor jwtTokenUserInterceptor;
+
+    /**
+     * 前端静态资源根目录，默认指向本地开发目录；部署到容器时通过 SKY_WEB_ROOT 环境变量覆盖。
+     */
+    @Value("${sky.web.root:E:/foodxg/webapp/}")
+    private String webRoot;
+
+    /**
+     * 拼接 file: 协议的资源路径，兼容 Windows 本地目录与 Linux 容器目录。
+     */
+    private String webLocation(String subPath) {
+        String root = webRoot == null ? "" : webRoot.trim();
+        if (!root.endsWith("/")) {
+            root = root + "/";
+        }
+        return "file:" + root + subPath;
+    }
 
     /**
      * 注册自定义拦截器
@@ -132,9 +150,10 @@ public class WebMvcConfiguration extends WebMvcConfigurationSupport {
         log.info("开始进行静态资源映射...");
         registry.addResourceHandler("/doc.html").addResourceLocations("classpath:/META-INF/resources/");
         registry.addResourceHandler("/webjars/**").addResourceLocations("classpath:/META-INF/resources/webjars/");
-        registry.addResourceHandler("/admin-ui/**").addResourceLocations("file:E:/foodxg/webapp/admin/");
-        registry.addResourceHandler("/h5/**").addResourceLocations("file:E:/foodxg/webapp/h5/");
-        registry.addResourceHandler("/index.html").addResourceLocations("file:E:/foodxg/webapp/");
+        registry.addResourceHandler("/admin-ui/**").addResourceLocations(webLocation("admin/"));
+        registry.addResourceHandler("/h5/**").addResourceLocations(webLocation("h5/"));
+        registry.addResourceHandler("/index.html").addResourceLocations(webLocation(""));
+        registry.addResourceHandler("/docs/**").addResourceLocations(webLocation("docs/"));
     }
 
 
@@ -146,6 +165,7 @@ public class WebMvcConfiguration extends WebMvcConfigurationSupport {
         registry.addViewController("/").setViewName("forward:/index.html");
         registry.addViewController("/admin-ui/").setViewName("forward:/admin-ui/index.html");
         registry.addViewController("/h5/").setViewName("forward:/h5/index.html");
+        registry.addViewController("/docs/").setViewName("forward:/docs/delivery.html");
     }
 
     /**
