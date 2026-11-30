@@ -1,6 +1,6 @@
 @echo off
-REM 停止 foodxg 本地环境
+REM Stop the foodxg local stack.
 cd /d "%~dp0"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0停止服务.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0ֹͣ����.ps1"
 echo.
 pause
